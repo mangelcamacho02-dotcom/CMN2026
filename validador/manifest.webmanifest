@@ -1,0 +1,14 @@
+{
+  "name": "Validador de asistencia · CMC",
+  "short_name": "Validador CMC",
+  "description": "Valida reportes de asistencia de WebEx y Zoom contra la base de médicos del Colegio y genera la lista para certificados.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F2F4F3",
+  "theme_color": "#13232C",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

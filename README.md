@@ -6,6 +6,8 @@ Sistema web para que el **personal de apoyo** del **Congreso Médico Nacional 20
 - **Servidor:** Google Apps Script vinculado a esa hoja (`Code.gs`).
 - **Página web:** `index.html`, `styles.css` y `app.js`, publicados gratis en GitHub Pages.
 
+> **Otra herramienta en este repositorio:** el [Validador de asistencia · CMC](validador/) (carpeta `validador/`) revisa los reportes de WebEx y Zoom contra la base del Colegio y genera la lista para certificados. Instrucciones en [`validador/README.md`](validador/README.md).
+
 Todo lo que usted cambie en la hoja (charlas, expositores, correos, horas, estado) se ve en el sistema al recargar la página. No hace falta tocar código.
 
 ---

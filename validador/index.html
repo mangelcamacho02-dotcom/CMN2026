@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Validador de asistencia · CMC</title>
+<meta name="description" content="Valide reportes de asistencia de WebEx y Zoom contra la base de médicos del Colegio y genere la lista para certificados.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#13232C">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<!-- SheetJS 0.20.3 (solo para LEER archivos de Excel). Respaldo: cdnjs, solo si la oficial no carga. -->
+<script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" onerror="var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';document.head.appendChild(s)"></script>
+<!-- ExcelJS 4.4.0 (para GENERAR los informes). Va incluido en el repositorio: no depende de internet. -->
+<script defer src="vendor/exceljs.min.js" onerror="var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';document.head.appendChild(s)"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<div class="app">
+
+<aside class="rail">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 36 36" aria-hidden="true"><rect x="1.5" y="1.5" width="33" height="33" rx="8" fill="none" stroke="#7DB8C9" stroke-width="1.6"/><path d="M9 11h12M9 17h8M9 23h6" stroke="#8DA1A9" stroke-width="1.6" stroke-linecap="round"/><path d="M19.5 23.5l3.5 3.5 6-8" stroke="#E4ECEE" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><div class="brand-name">Validador de asistencia</div><div class="brand-org">Colegio de Médicos y Cirujanos</div></div>
+  </div>
+
+  <nav class="nav" aria-label="Secciones">
+    <button class="nav-item" data-tab="val" aria-current="page"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Revisión<span class="nav-count" id="badge-val"></span></button>
+    <button class="nav-item" data-tab="reg"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-3.9 3.1-7 7-7 1.5 0 2.9.5 4 1.2"/><path d="M15 18l2.5 2.5L22 16"/></svg>Aprobar inscritos<span class="nav-count" id="badge-reg"></span></button>
+    <button class="nav-item" data-tab="wx"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h12"/></svg>Asistentes<span class="nav-count" id="badge-wx"></span></button>
+    <button class="nav-item" data-tab="db"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v13c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-13M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/></svg>Base de médicos<span class="nav-count" id="badge-db"></span></button>
+    <button class="nav-item" data-tab="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 1c0 1.8-2.5 2.3-2.5 4"/><path d="M12 17.5h.01"/></svg>Ayuda</button>
+  </nav>
+
+  <section class="rail-section" aria-labelledby="crit-h">
+    <h2 class="rail-h" id="crit-h">Regla de certificación</h2>
+    <p class="rail-p">Solo recibe certificado el médico con código válido en el Colegio, cuyo nombre coincide y que cumple el tiempo mínimo. Sin código o sin el tiempo, no hay certificado. El personal interno sin código se marca aparte.</p>
+    <div class="rf-row">
+      <label class="rf"><span>Duración</span><span class="rf-box"><input id="set-dur" type="number" min="0" inputmode="numeric" placeholder="120"><em>min</em></span></label>
+      <label class="rf"><span>Asistencia</span><span class="rf-box"><input id="set-pct" type="number" min="0" max="100" inputmode="numeric" placeholder="80"><em>%</em></span></label>
+    </div>
+    <label class="rf rf-min"><span>Tiempo mínimo para certificar</span><span class="rf-box"><input id="set-min" type="number" min="0" inputmode="numeric" value="0"><em>min</em></span></label>
+  </section>
+
+  <button class="db-status" id="db-status" data-state="loading" type="button">
+    <span class="db-dot"></span>
+    <span><span class="db-t" id="db-status-text">Sincronizando base…</span><span class="db-s" id="db-status-sub">Google Sheets</span></span>
+  </button>
+</aside>
+
+<main class="main">
+
+<!-- ═══ Revisión ═══ -->
+<section class="view" id="panel-val">
+  <div class="head">
+    <label class="vh" for="set-evento">Nombre de la actividad</label>
+    <input class="title-input" id="set-evento" placeholder="Nombre de la actividad" autocomplete="off">
+    <div class="meta" id="att-chip" hidden>
+      <span id="att-name"></span><span id="att-info"></span><span id="att-dur"></span>
+      <button class="link" id="btn-use-dur" type="button" hidden>Usar como duración en la regla</button>
+      <button class="link" id="btn-change-file" type="button">Cambiar reporte</button>
+      <button class="link danger" id="btn-close-file" type="button">Cerrar reporte</button>
+    </div>
+  </div>
+
+  <div class="msg" id="val-msg"></div>
+
+  <div class="import" id="drop-att">
+    <div class="drop" id="drop-zone" role="button" tabindex="0" aria-label="Importar reporte de asistentes">
+      <svg class="drop-ico" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 4h14l10 10v24a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M26 4v10h10M23 22v11M18 28l5 5 5-5"/></svg>
+      <h2>Importe el reporte de asistentes</h2>
+      <p>Arrastre aquí el archivo exportado de WebEx o Zoom, o elíjalo desde su equipo.</p>
+      <button class="btn btn-primary" type="button" tabindex="-1">Elegir archivo</button>
+      <div class="formats">CSV o Excel. Las columnas, el separador y la codificación se reconocen solos.</div>
+      <input id="file-att" type="file" accept=".csv,.txt,.tsv,.xlsx,.xls" hidden>
+    </div>
+    <ol class="steps">
+      <li><b>Se consolida cada persona</b><span>Las reconexiones se suman, sin contar dos veces las conexiones simultáneas.</span></li>
+      <li><b>Se valida contra el Colegio</b><span>El código debe existir y pertenecer a quien lo escribió.</span></li>
+      <li><b>Usted corrige lo pendiente</b><span>Con sugerencias encontradas por nombre en la base.</span></li>
+      <li><b>Exporta la lista para certificados</b><span>Solo con los médicos que cumplen la regla, y el motivo de quienes no.</span></li>
+    </ol>
+  </div>
+
+  <div id="val-results" hidden>
+    <div class="summary"><p class="summary-text" id="val-summary"></p></div>
+    <div class="msg warn" id="val-warn" hidden>No ha definido un tiempo mínimo, así que el tiempo de conexión no se está evaluando. Indíquelo en <b>Regla de certificación</b>, en el menú lateral.</div>
+    <div class="strip" id="strip" role="group" aria-label="Distribución de resultados"></div>
+    <div class="legend" id="strip-legend"></div>
+
+    <div class="toolbar">
+      <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="vh">Buscar</span><input id="val-search" type="search" placeholder="Buscar por nombre, correo o código   ( / )"></label>
+      <button class="btn btn-primary" id="btn-cert" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="M8.5 13l-1.5 8 5-3 5 3-1.5-8"/></svg>Lista para certificados</button>
+      <button class="btn" id="btn-xlsx" type="button"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Informe en Excel</button>
+      <button class="btn" id="btn-emails" type="button">Copiar correos</button>
+      <button class="btn" id="btn-csv" type="button">CSV</button>
+    </div>
+
+    <div class="tabs" id="val-filters" role="tablist"></div>
+    <div class="sheet">
+      <table id="val-table">
+        <thead><tr>
+          <th class="c-n">#</th>
+          <th data-sort="nombreCompleto">Asistente</th>
+          <th data-sort="tiempoEval">Tiempo</th>
+          <th data-sort="codigoNorm">Código</th>
+          <th data-sort="dbNombre">Registro en el Colegio</th>
+          <th data-sort="estado">Estado</th>
+          <th>Acción</th>
+        </tr></thead>
+        <tbody id="val-tbody"></tbody>
+      </table>
+    </div>
+    <div class="foot"><span id="val-count"></span><span>Corrija un código escribiéndolo en su casilla y presione Enter para pasar al siguiente. Los cambios quedan en morado.</span></div>
+  </div>
+</section>
+
+<!-- ═══ Aprobar inscritos ═══ -->
+<section class="view" id="panel-reg" hidden>
+  <div class="head">
+    <h1 class="page-title">Aprobación de inscritos</h1>
+    <p class="lead">Importe el reporte de inscripción de Zoom para saber a quién aprobar. Se aprueba al médico cuyo código existe en el Colegio y pertenece a quien se inscribió, y al personal interno autorizado.</p>
+    <div class="meta" id="reg-chip" hidden>
+      <span id="reg-name"></span><span id="reg-info"></span>
+      <button class="link" id="btn-reg-change" type="button">Cambiar reporte</button>
+      <button class="link danger" id="btn-reg-close" type="button">Cerrar reporte</button>
+    </div>
+  </div>
+
+  <div class="msg" id="reg-msg"></div>
+
+  <div class="import" id="reg-drop">
+    <div class="drop" id="reg-zone" role="button" tabindex="0" aria-label="Importar reporte de inscripción">
+      <svg class="drop-ico" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 4h14l10 10v24a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M26 4v10h10M17 27l4 4 8-9"/></svg>
+      <h2>Importe el reporte de inscripción</h2>
+      <p>Exporte desde Zoom el informe de inscripción (registro) de la reunión o el seminario web y arrástrelo aquí.</p>
+      <button class="btn btn-primary" type="button" tabindex="-1">Elegir archivo</button>
+      <div class="formats">CSV o Excel. Se reconocen la pregunta del código profesional y el estado de aprobación de Zoom.</div>
+      <input id="file-reg" type="file" accept=".csv,.txt,.tsv,.xlsx,.xls" hidden>
+    </div>
+    <ol class="steps">
+      <li><b>Se valida cada inscrito</b><span>El código debe existir en el Colegio y pertenecer a quien se inscribió.</span></li>
+      <li><b>Se reconoce al personal interno</b><span>Por correo o por nombre, según la lista de la Hoja 2.</span></li>
+      <li><b>Usted revisa los casos dudosos</b><span>Con sugerencias de código encontradas por nombre.</span></li>
+      <li><b>Aprueba en Zoom</b><span>Copie los correos a aprobar o descargue el Excel con el motivo de cada uno.</span></li>
+    </ol>
+  </div>
+
+  <div id="reg-results" hidden>
+    <div class="summary"><p class="summary-text" id="reg-summary"></p></div>
+    <div class="strip" id="reg-strip" role="group" aria-label="Distribución de decisiones"></div>
+    <div class="legend" id="reg-legend"></div>
+
+    <div class="toolbar">
+      <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="vh">Buscar</span><input id="reg-search" type="search" placeholder="Buscar por nombre, correo o código"></label>
+      <button class="btn btn-primary" id="btn-reg-ok" type="button"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Copiar correos a aprobar</button>
+      <button class="btn" id="btn-reg-xlsx" type="button"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Excel de aprobación</button>
+      <button class="btn" id="btn-reg-view" type="button">Copiar correos de la vista</button>
+      <button class="btn" id="btn-reg-csv" type="button">CSV</button>
+    </div>
+
+    <div class="tabs" id="reg-filters" role="tablist"></div>
+    <div class="sheet">
+      <table id="reg-table">
+        <thead><tr>
+          <th class="c-n">#</th>
+          <th data-sort="nombreCompleto">Inscrito</th>
+          <th data-sort="codigoNorm">Código</th>
+          <th data-sort="dbNombre">Registro en el Colegio</th>
+          <th data-sort="decision">Decisión</th>
+          <th>Motivo</th>
+          <th>Acción</th>
+        </tr></thead>
+        <tbody id="reg-tbody"></tbody>
+      </table>
+    </div>
+    <div class="foot"><span id="reg-count"></span><span>Corrija un código escribiéndolo en su casilla y presione Enter para pasar al siguiente.</span></div>
+  </div>
+</section>
+
+<!-- ═══ Asistentes ═══ -->
+<section class="view" id="panel-wx" hidden>
+  <div class="head"><h1 class="page-title">Asistentes consolidados</h1><p class="lead">Tiempo total por persona, sumando todas sus conexiones a la sesión.</p></div>
+  <div class="msg info" id="wx-empty">Importe primero el reporte de asistentes en Revisión.</div>
+  <div id="wx-results" hidden>
+    <dl class="metrics" id="wx-stats"></dl>
+    <div class="two">
+      <div>
+        <div class="h3">Por provincia <button class="link" id="wx-clear-prov" type="button" hidden>Ver todas</button></div>
+        <div class="hint" style="margin:-6px 0 10px 10px">Solo quienes estuvieron conectados más de 0 min.</div>
+        <div id="wx-prov"></div>
+      </div>
+      <div>
+        <div class="toolbar">
+          <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="vh">Buscar</span><input id="wx-search" type="search" placeholder="Buscar por nombre, correo o provincia"></label>
+          <input class="num-in" id="wx-tmin" type="number" min="0" placeholder="Desde (min)" aria-label="Tiempo desde">
+          <input class="num-in" id="wx-tmax" type="number" min="0" placeholder="Hasta (min)" aria-label="Tiempo hasta">
+          <button class="btn" id="wx-xlsx" type="button"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Excel</button>
+          <button class="btn" id="wx-csv" type="button">CSV</button>
+        </div>
+        <div class="sheet solo" style="margin-top:14px">
+          <table id="wx-table">
+            <thead><tr>
+              <th class="c-n">#</th>
+              <th data-sort="apellido">Asistente</th>
+              <th data-sort="tiempo">Tiempo</th>
+              <th data-sort="sesiones">Conexiones</th>
+              <th data-sort="codigo">Código</th>
+              <th data-sort="provincia">Provincia</th>
+            </tr></thead>
+            <tbody id="wx-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Base de médicos ═══ -->
+<section class="view" id="panel-db" hidden>
+  <div class="head"><h1 class="page-title">Base de médicos</h1><p class="lead">Se sincroniza con Google Sheets cada vez que abre esta página y se guarda en el navegador para validar aunque falle la sincronización.</p></div>
+  <div class="msg" id="db-msg"></div>
+
+  <details class="panel conn" id="conn-panel">
+    <summary><span class="panel-h" style="margin:0">Conexión con Google Sheets</span><span class="conn-state" id="conn-state">Sin configurar</span></summary>
+    <p class="hint" style="margin:12px 0 14px">Pegue el enlace de la hoja de Google con la base de médicos (pestaña principal: <b>Codigo Profesional</b> y <b>Nombre</b>; “Hoja 2”: <b>Nombre</b> y <b>Correo</b> del personal interno). La hoja debe estar compartida como <b>“Cualquier persona con el enlace – Lector”</b>. El enlace se guarda solo en este navegador: no queda escrito en la página publicada.</p>
+    <label class="field"><span>Enlace o ID de la hoja</span><input id="conn-sheet" type="text" autocomplete="off" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…/edit"></label>
+    <details class="adv"><summary>Opciones avanzadas</summary>
+      <label class="field"><span>Apps Script de respaldo (opcional)</span><input id="conn-gas" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    </details>
+    <div class="conn-actions">
+      <button class="btn btn-primary" id="conn-save" type="button">Guardar y sincronizar</button>
+      <button class="btn" id="conn-share" type="button">Copiar enlace para el equipo</button>
+      <button class="link danger" id="conn-forget" type="button">Olvidar conexión</button>
+    </div>
+    <p class="hint" style="margin:12px 0 0">El <b>enlace para el equipo</b> abre esta página ya conectada a la hoja. Compártalo solo con el personal autorizado.</p>
+  </details>
+
+  <div class="db-grid">
+    <div><div class="panel">
+      <div class="big" id="db-count">—</div>
+      <div class="hint" style="margin-bottom:18px">médicos registrados en la pestaña principal</div>
+      <dl class="kv"><dt>Origen</dt><dd id="db-source">—</dd><dt>Actualizada</dt><dd id="db-date">—</dd></dl>
+      <div class="stack">
+        <button class="btn btn-primary" id="db-refresh" type="button">Sincronizar ahora</button>
+        <button class="btn" id="db-upload" type="button">Cargar desde un archivo</button>
+        <a class="btn" id="db-open" target="_blank" rel="noopener" style="text-decoration:none">Abrir la hoja de Google</a>
+        <button class="btn" id="db-clear" type="button">Borrar copia local</button>
+      </div>
+      <input type="file" id="file-db" accept=".csv,.txt,.xlsx,.xls" hidden>
+    </div>
+    <div class="panel" id="staff-panel">
+      <div class="panel-h">Personal interno y autorizado</div>
+      <div class="big mid" id="staff-count">—</div>
+      <div class="hint" style="margin-bottom:18px">personas registradas en la pestaña “Hoja 2”. Se reconocen por correo o, si no coincide, por nombre completo.</div>
+      <dl class="kv"><dt>Origen</dt><dd id="staff-source">—</dd><dt>Actualizada</dt><dd id="staff-date">—</dd></dl>
+      <div class="stack">
+        <button class="btn" id="staff-upload" type="button">Cargar desde un archivo</button>
+      </div>
+      <input type="file" id="file-staff" accept=".csv,.txt,.xlsx,.xls" hidden>
+    </div></div>
+    <div>
+      <label class="search lg"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="vh">Consultar</span><input id="db-search" type="search" placeholder="Consulte un código, un nombre o un correo"></label>
+      <div class="hint" id="db-search-info">Por ejemplo 7652, o rodriguez porras.</div>
+
+      <div id="staff-results-wrap" hidden>
+        <div class="db-sub-h" style="margin-top:6px">En la lista de personal interno</div>
+        <div class="sheet solo"><table><thead><tr><th>Nombre</th><th>Correo</th></tr></thead><tbody id="staff-tbody"></tbody></table></div>
+      </div>
+      <div class="db-sub-h" id="db-results-h" hidden>En la base de médicos</div>
+      <div class="sheet solo" id="db-results-wrap" hidden>
+        <table><thead><tr><th style="width:120px">Código</th><th>Nombre</th><th style="width:140px"></th></tr></thead><tbody id="db-tbody"></tbody></table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Ayuda ═══ -->
+<section class="view" id="panel-help" hidden>
+  <div class="head"><h1 class="page-title">Ayuda</h1><p class="lead">Cómo usar el validador, paso a paso, y respuestas a los casos más comunes.</p></div>
+  <div class="help">
+    <article class="help-card">
+      <h2>Antes de empezar (una sola vez)</h2>
+      <ol>
+        <li>Abra <b>Base de médicos</b> y, en <b>Conexión con Google Sheets</b>, pegue el enlace de la hoja. Clic en <b>Guardar y sincronizar</b>.</li>
+        <li>Si la hoja no carga, compártala en Google como <b>“Cualquier persona con el enlace – Lector”</b>.</li>
+        <li>Use <b>Copiar enlace para el equipo</b> y envíelo a sus compañeros: la página se abrirá ya conectada.</li>
+        <li>Opcional: instale la página como aplicación (en Chrome o Edge, ícono de instalar en la barra de direcciones).</li>
+      </ol>
+    </article>
+    <article class="help-card">
+      <h2>Certificados de una actividad</h2>
+      <ol>
+        <li>En el menú lateral, defina la <b>duración</b> y el <b>% de asistencia</b> (o directamente el tiempo mínimo).</li>
+        <li>En <b>Revisión</b>, arrastre el reporte de asistentes de WebEx o Zoom (CSV o Excel).</li>
+        <li>Revise la pestaña <b>Sin certificado</b>: corrija códigos, use las sugerencias o confirme nombres.</li>
+        <li>Descargue la <b>Lista para certificados</b> o el <b>Informe en Excel</b> completo.</li>
+      </ol>
+    </article>
+    <article class="help-card">
+      <h2>Aprobar inscritos en Zoom</h2>
+      <ol>
+        <li>En Zoom, exporte el informe de inscripción del seminario o reunión.</li>
+        <li>Arrástrelo en <b>Aprobar inscritos</b>.</li>
+        <li>Revise los casos <b>Verificar</b> y <b>No aprobar</b>.</li>
+        <li>Clic en <b>Copiar correos a aprobar</b> y péguelos en Zoom.</li>
+      </ol>
+    </article>
+    <article class="help-card">
+      <h2>Su trabajo se guarda solo</h2>
+      <p>El último reporte de cada sección y todas sus correcciones se guardan en este navegador. Si cierra la pestaña o se va la luz, al volver a abrir la página todo sigue donde lo dejó.</p>
+      <p>Use <b>Cerrar reporte</b> cuando termine, sobre todo en computadoras compartidas: así se borran los datos de los asistentes de este equipo.</p>
+    </article>
+  </div>
+
+  <h2 class="h2">Preguntas frecuentes</h2>
+  <div class="faq">
+    <details><summary>¿Por qué alguien con código válido no recibe certificado?</summary><p>Porque no cumplió el tiempo mínimo, o porque el nombre que escribió no coincide con el del dueño del código (se exigen al menos dos palabras iguales). Si escribió una sola palabra, aparece como <b>Verificar nombre</b>: confírmelo con el botón de la columna Acción.</p></details>
+    <details><summary>Un médico entró con dos correos. ¿Se cuenta dos veces?</summary><p>No. Si ambas filas tienen el mismo código válido, se unen: el tiempo se suma sin contar dos veces las conexiones simultáneas y recibe un solo certificado. Las verá en la pestaña <b>Conexiones unidas</b>.</p></details>
+    <details><summary>¿Qué pasa si alguien se conecta desde el celular y la computadora a la vez?</summary><p>Si el reporte trae la hora de entrada y de salida, el tiempo se calcula como el tiempo real cubierto: los minutos simultáneos cuentan una vez. La fila muestra la marca “Conexiones simultáneas”.</p></details>
+    <details><summary>Escribió la cédula en lugar del código.</summary><p>El validador lo detecta (“Parece un número de cédula”) y, si encuentra su nombre en la base, le sugiere el código correcto. Clic en <b>Usar el código…</b>.</p></details>
+    <details><summary>¿Qué es el “personal interno”?</summary><p>Las personas de la pestaña “Hoja 2” de la base. Se reconocen por correo o por nombre completo. Su ingreso es válido y se aprueban en Zoom, pero solo reciben certificado si además son médicos con código válido y cumplen el tiempo.</p></details>
+    <details><summary>¿Los datos de los asistentes se suben a algún lado?</summary><p>No. Los reportes se procesan dentro de su navegador. Lo único que se descarga de internet es la base de médicos desde su hoja de Google.</p></details>
+    <details><summary>No carga la base de médicos.</summary><p>Revise que la hoja esté compartida como “Cualquier persona con el enlace – Lector” y que la primera pestaña tenga las columnas <b>Codigo Profesional</b> y <b>Nombre</b>. Mientras tanto, puede cargarla desde un archivo CSV o Excel en <b>Base de médicos</b>.</p></details>
+  </div>
+
+  <h2 class="h2">Atajos de teclado</h2>
+  <dl class="kv keys">
+    <dt><kbd>/</kbd></dt><dd>Ir al buscador de la sección actual</dd>
+    <dt><kbd>Enter</kbd></dt><dd>En una casilla de código: guardar y pasar a la siguiente</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Limpiar el buscador</dd>
+    <dt><kbd>Alt</kbd> + <kbd>1</kbd>…<kbd>5</kbd></dt><dd>Cambiar de sección</dd>
+  </dl>
+</section>
+
+</main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:24px">Esta página necesita JavaScript.</p></noscript>
+</body>
+</html>
